@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Secret Santa</title>
+<style>
+  :root { --bg:#10342a; --card:#fbf6ea; --ink:#1d2b25; --red:#b3262e; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:20px;
+         background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+  main { width:100%; max-width:400px; background:var(--card); border-radius:16px; padding:28px;
+         border-top:8px solid var(--red); }
+  h1 { margin:0 0 16px; font-family:Georgia,serif; text-align:center; }
+  h2 { font-size:1.05rem; margin:24px 0 4px; }
+  label { display:block; margin-top:12px; font-weight:600; font-size:.9rem; }
+  input { width:100%; padding:10px; margin-top:4px; font:inherit; border:1px solid #b9b2a0; border-radius:8px; }
+  button { width:100%; margin-top:18px; padding:12px; font:inherit; font-weight:700; color:#fff;
+           background:var(--red); border:0; border-radius:8px; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #match { font:700 2rem Georgia,serif; color:var(--red); text-align:center; margin:4px 0; }
+  #msg { min-height:1.5em; margin:12px 0 0; text-align:center; }
+  [hidden] { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎁 Secret Santa</h1>
+  <form id="login">
+    <label>Your name <input id="name" required autocomplete="off"></label>
+    <label>Your PIN <input id="pin" required inputmode="numeric" autocomplete="off"></label>
+    <button>Reveal my person</button>
+  </form>
+  <section id="result" hidden>
+    <p style="text-align:center;margin:0">You are buying for</p>
+    <p id="match"></p>
+    <h2>Things they like</h2>
+    <ul id="theirs"></ul>
+    <p id="none">Nothing yet. We'll email you when they add some.</p>
+    <form id="save">
+      <h2>Now you</h2>
+      <label>Your email <input id="email" type="email" required></label>
+      <label>Something you like <input class="like" maxlength="200"></label>
+      <label>Another <input class="like" maxlength="200"></label>
+      <label>And one more <input class="like" maxlength="200"></label>
+      <button>Save</button>
+    </form>
+  </section>
+  <p id="msg" role="status"></p>
+</main>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbwWSEC0h5ghBxKXSkjqAe1NiPiMwSY5KNGFy6RjQLG0qexoLWqui4WGb8GCP6qGqzCkcg/exec';
+const $ = id => document.getElementById(id);
+const likeInputs = [...document.querySelectorAll('.like')];
+let creds;
+
+async function call(form, body) {
+  const btn = form.querySelector('button');
+  btn.disabled = true; $('msg').textContent = 'One moment…';
+  try {
+    // A plain string body avoids a CORS preflight, which Apps Script cannot answer.
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) });
+    const data = await res.json();
+    if (data.error) { $('msg').textContent = data.error; return null; }
+    $('msg').textContent = '';
+    return data;
+  } catch {
+    $('msg').textContent = 'Could not connect. Please try again.';
+    return null;
+  } finally { btn.disabled = false; }
+}
+
+function show(d) {
+  $('login').hidden = true; $('result').hidden = false;
+  $('match').textContent = d.match;
+  $('theirs').replaceChildren(...d.matchLikes.map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  $('none').hidden = d.matchLikes.length > 0;
+  $('email').value = d.email;
+  likeInputs.forEach((el, i) => el.value = d.likes[i] || '');
+  if (!d.email) $('none').textContent = "Nothing yet. Save your email below and we'll tell you when they add some.";
+  else $('none').textContent = "Nothing yet. We'll email you when they add some.";
+}
+
+$('login').addEventListener('submit', async e => {
+  e.preventDefault();
+  creds = { name: $('name').value, pin: $('pin').value };
+  const d = await call(e.target, { action: 'login', ...creds });
+  if (d) show(d);
+});
+
+$('save').addEventListener('submit', async e => {
+  e.preventDefault();
+  const d = await call(e.target, { action: 'save', ...creds, email: $('email').value, likes: likeInputs.map(el => el.value) });
+  if (d) { show(d); $('msg').textContent = 'Saved ✓ You can come back and edit any time.'; }
+});
+</script>
+</body>
+</html>
