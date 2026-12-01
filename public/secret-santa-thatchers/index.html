@@ -44,3 +44,56 @@
       <label>Something you like <input class="like" maxlength="200"></label>
       <label>Another <input class="like" maxlength="200"></label>
       <label>And one more <input class="like" maxlength="200"></label>
+      <button>Save</button>
+    </form>
+  </section>
+  <p id="msg" role="status"></p>
+</main>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbx1p2_PiOZC791JuIguhEld2fdVKtWCvl_4OQHR3Mu2p3fGgl0DEzjlelPoaExlWmwlHQ/exec';
+const $ = id => document.getElementById(id);
+const likeInputs = [...document.querySelectorAll('.like')];
+let creds;
+
+async function call(form, body) {
+  const btn = form.querySelector('button');
+  btn.disabled = true; $('msg').textContent = 'One moment…';
+  try {
+    // A plain string body avoids a CORS preflight, which Apps Script cannot answer.
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) });
+    const data = await res.json();
+    if (data.error) { $('msg').textContent = data.error; return null; }
+    $('msg').textContent = '';
+    return data;
+  } catch {
+    $('msg').textContent = 'Could not connect. Please try again.';
+    return null;
+  } finally { btn.disabled = false; }
+}
+
+function show(d) {
+  $('login').hidden = true; $('result').hidden = false;
+  $('match').textContent = d.match;
+  $('theirs').replaceChildren(...d.matchLikes.map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  $('none').hidden = d.matchLikes.length > 0;
+  $('email').value = d.email;
+  likeInputs.forEach((el, i) => el.value = d.likes[i] || '');
+  if (!d.email) $('none').textContent = "Nothing yet. Save your email below and we'll tell you when they add some.";
+  else $('none').textContent = "Nothing yet. We'll email you when they add some.";
+}
+
+$('login').addEventListener('submit', async e => {
+  e.preventDefault();
+  creds = { name: $('name').value, pin: $('pin').value };
+  const d = await call(e.target, { action: 'login', ...creds });
+  if (d) show(d);
+});
+
+$('save').addEventListener('submit', async e => {
+  e.preventDefault();
+  const d = await call(e.target, { action: 'save', ...creds, email: $('email').value, likes: likeInputs.map(el => el.value) });
+  if (d) { show(d); $('msg').textContent = 'Saved ✓ You can come back and edit any time.'; }
+});
+</script>
+</body>
+</html>
